@@ -54,6 +54,7 @@ p{color:var(--mut)}
 <p id="status" role="status">Carregando…</p>
 <p id="mb"></p>
 <div id="lista"></div>
+<button class="main" id="mais" hidden>Carregar mais</button>
 <dialog id="dlg"></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -88,6 +89,7 @@ const c={t:(a,b)=>a.trackName.localeCompare(b.trackName),a:(a,b)=>a.artistName.l
 if(c)r.sort(c);
 if(todos.length)$('status').textContent=r.length+' de '+todos.length+' resultados';
 else if($('sofav').checked)$('status').textContent='Nenhuma favorita ainda.';
+$('mais').hidden=!dados.length||$('sofav').checked;
 $('lista').replaceChildren(...r.map(m=>{
 const c=el('button'),i=el('img');c.className='item';i.src=capa(m,300);i.alt='';i.loading='lazy';
 c.append(i,el('div',m.trackName),el('small',m.artistName));c.onclick=()=>abrir(m);return c}));pintar()}
@@ -119,14 +121,24 @@ const fim=()=>{clearTimeout(t);sc.remove();window[nome]=()=>{}};
 const falha=()=>{fim();erro()};const t=setTimeout(falha,10000);
 window[nome]=j=>{fim();ok(j)};sc.onerror=falha;
 sc.src=url+(url.includes('?')?'&':'?')+'callback='+nome;document.body.append(sc)})}
-let pedido=0;
+let pedido=0,vistos=new Set(),proximos=null;
 async function carregar(buscar){
-const meu=++pedido;
+const meu=++pedido;vistos=new Set();proximos=null;$('mais').textContent='Carregar mais';$('mais').disabled=false;
 dados=[];fila.length=0;$('sofav').checked=false;Object.keys(F).forEach(i=>$(i).value='');opcoes();mostrar();$('status').textContent='Carregando…';
 try{const r=await buscar();if(meu!==pedido)return;
 dados=r.filter(m=>m.trackName).map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0}));opcoes();mostrar();completar();
 if(!dados.length)$('status').textContent='Nada encontrado. Tente outra opção.'}
 catch(e){if(meu===pedido)$('status').textContent='Não foi possível carregar. Verifique a internet e toque de novo.'}}
+$('mais').onclick=async()=>{
+const meu=pedido,b=$('mais');
+proximos=proximos||[...new Set(dados.map(m=>m.artistId))].filter(Boolean);
+const lote=proximos.filter(a=>!vistos.has(a)).slice(0,3);if(!lote.length)return;
+b.disabled=true;b.textContent='Carregando…';let falhou=false;
+for(const a of lote){try{const j=await jsonp(API+'lookup?country=BR&entity=song&limit=200&id='+a);if(meu!==pedido)return;vistos.add(a);
+const tem=new Set(dados.map(m=>m.trackId));
+dados.push(...j.results.filter(m=>m.trackName&&m.kind==='song'&&!tem.has(m.trackId)).map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0})))}catch(e){if(meu!==pedido)return;falhou=true}}
+opcoes();mostrar();completar();b.disabled=false;
+b.textContent=falhou?'Falhou. Toque para tentar de novo':proximos.some(a=>!vistos.has(a))?'Carregar mais':'Não há mais para carregar'};
 const API='https://itunes.apple.com/';
 const procurar=(termo,attr)=>jsonp(API+'search?media=music&entity=song&country=BR&limit=200'+(attr?'&attribute='+attr:'')+'&term='+encodeURIComponent(termo)).then(j=>j.results);
 const CAT=[['Em alta',''],['Sertanejo',1228],['Pagode',1226],['Samba',1227],['MPB',1225],['Forró',1223],['Baile funk',1229],['Bossa nova',1221],['Axé',1220],['Pop',14],['Rock',21],['Rap e hip-hop',18],['Eletrônica',7],['R&B e soul',15],['Reggae',24],['Latina',12],['Country',6],['Jazz',11],['Blues',2],['Clássica',5],['Metal',1153],['K-pop',51]];
