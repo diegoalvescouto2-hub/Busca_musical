@@ -39,6 +39,8 @@ p{color:var(--mut)}
 <body>
 <h1>Som filtro</h1>
 <p>Músicas, filtradas do seu jeito.</p>
+<h3>Categorias</h3><div id="cats" class="chips"></div>
+<h3>Ou procure um nome</h3>
 <form id="form"><div class="find"><select id="por" aria-label="Buscar por"><option value="">Tudo</option><option value="artistTerm">Artista</option><option value="songTerm">Música</option><option value="albumTerm">Álbum</option></select><input id="q" type="search" placeholder="Música, artista ou banda" aria-label="Buscar" required></div>
 <button class="main">Buscar</button></form>
 <div class="bar"><button id="openF">Filtros</button><select id="ordem" aria-label="Ordenar"><option value="">Ordem da busca</option><option value="t">Por música</option><option value="a">Por artista</option><option value="y">Mais antigas primeiro</option><option value="r">Mais novas primeiro</option><option value="d">Mais curtas primeiro</option></select></div>
@@ -49,7 +51,7 @@ p{color:var(--mut)}
 <h3>Artista, ano e álbum</h3><select id="artista" aria-label="Artista ou banda"></select><select id="ano" aria-label="Ano"></select><select id="album" aria-label="Álbum"></select>
 <h3>Minha lista</h3><label><input id="previa" type="checkbox"> Só com prévia</label><br><label><input id="sofav" type="checkbox"> Só favoritas</label>
 <button class="main" id="done">Ver resultados</button></dialog>
-<p id="status" role="status">Digite um nome e toque em Buscar.</p>
+<p id="status" role="status">Carregando…</p>
 <p id="mb"></p>
 <div id="lista"></div>
 <dialog id="dlg"></dialog>
@@ -111,23 +113,38 @@ $('active').replaceChildren(...ativos);$('openF').textContent='Filtros'+(ativos.
 $('openF').onclick=()=>$('filtros').showModal();
 $('closeF').onclick=$('done').onclick=()=>$('filtros').close();
 $('clear').onclick=()=>{[...IDS,'de','ate'].forEach(i=>$(i).value='');$('previa').checked=false;if($('sofav').checked){$('sofav').checked=false;opcoes()}mostrar()};
+function jsonp(url){return new Promise((ok,erro)=>{
+const nome='resposta'+(++n),sc=document.createElement('script');
+const fim=()=>{clearTimeout(t);sc.remove();window[nome]=()=>{}};
+const falha=()=>{fim();erro()};const t=setTimeout(falha,10000);
+window[nome]=j=>{fim();ok(j)};sc.onerror=falha;
+sc.src=url+(url.includes('?')?'&':'?')+'callback='+nome;document.body.append(sc)})}
+let pedido=0;
+async function carregar(buscar){
+const meu=++pedido;
+dados=[];fila.length=0;$('sofav').checked=false;Object.keys(F).forEach(i=>$(i).value='');opcoes();mostrar();$('status').textContent='Carregando…';
+try{const r=await buscar();if(meu!==pedido)return;
+dados=r.filter(m=>m.trackName).map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0}));opcoes();mostrar();completar();
+if(!dados.length)$('status').textContent='Nada encontrado. Tente outra opção.'}
+catch(e){if(meu===pedido)$('status').textContent='Não foi possível carregar. Verifique a internet e toque de novo.'}}
+const API='https://itunes.apple.com/';
+const procurar=(termo,attr)=>jsonp(API+'search?media=music&entity=song&country=BR&limit=200'+(attr?'&attribute='+attr:'')+'&term='+encodeURIComponent(termo)).then(j=>j.results);
+const CAT=[['Em alta',''],['Sertanejo',1228],['Pagode',1226],['Samba',1227],['MPB',1225],['Forró',1223],['Baile funk',1229],['Bossa nova',1221],['Axé',1220],['Pop',14],['Rock',21],['Rap e hip-hop',18],['Eletrônica',7],['R&B e soul',15],['Reggae',24],['Latina',12],['Country',6],['Jazz',11],['Blues',2],['Clássica',5],['Metal',1153],['K-pop',51]];
+function categoria(nome,id){
+for(const b of $('cats').children)b.className=b.textContent===nome?'in':'';
+carregar(async()=>{
+try{const f=(await jsonp(API+'br/rss/topsongs/limit=100'+(id?'/genre='+id:'')+'/json')).feed;
+const ids=[].concat(f.entry||[]).map(e=>e.id.attributes['im:id']);
+if(ids.length)return (await jsonp(API+'lookup?country=BR&id='+ids.join(','))).results}catch(e){if(!id)throw e}
+return procurar(id?nome:'sucessos')})}
+$('cats').append(...CAT.map(([nome,id])=>{const b=el('button',nome);b.onclick=()=>categoria(nome,id);return b}));
 $('form').onsubmit=e=>{
-e.preventDefault();
-const termo=$('q').value.trim();if(!termo)return;
-const nome='resposta'+(++n),s=el('script');
-dados=[];fila.length=0;$('sofav').checked=false;Object.keys(F).forEach(i=>$(i).value='');opcoes();mostrar();$('status').textContent='Buscando…';
-const fim=()=>{clearTimeout(t);s.remove();window[nome]=()=>{}};
-const falha=()=>{fim();if(nome==='resposta'+n)$('status').textContent='Não foi possível buscar. Verifique a internet e tente de novo.'};
-const t=setTimeout(falha,10000);
-window[nome]=j=>{fim();if(nome!=='resposta'+n)return;
-dados=j.results.map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0}));opcoes();mostrar();completar();
-if(!dados.length)$('status').textContent='Nada encontrado. Tente outro nome.'};
-s.onerror=falha;
-s.src='https://itunes.apple.com/search?media=music&entity=song&country=BR&limit=200'+($('por').value?'&attribute='+$('por').value:'')+'&term='+encodeURIComponent(termo)+'&callback='+nome;
-document.body.append(s)};
+e.preventDefault();const termo=$('q').value.trim();if(!termo)return;
+for(const b of $('cats').children)b.className='';
+carregar(()=>procurar(termo,$('por').value))};
 document.querySelectorAll('select:not(#por),#previa,#de,#ate').forEach(x=>x.oninput=mostrar);
-$('sofav').onchange=()=>{Object.keys(F).forEach(i=>$(i).value='');$('status').textContent='';opcoes();mostrar();completar()};
-opcoes();mostrar();
+$('sofav').onchange=()=>{pedido++;Object.keys(F).forEach(i=>$(i).value='');$('status').textContent='';opcoes();mostrar();completar()};
+categoria('Em alta','');
 </script>
 </body>
 </html>
