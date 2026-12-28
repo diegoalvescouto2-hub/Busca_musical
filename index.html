@@ -43,7 +43,7 @@ p{color:var(--mut)}
 <h3>Ou procure um nome</h3>
 <form id="form"><div class="find"><select id="por" aria-label="Buscar por"><option value="">Tudo</option><option value="artistTerm">Artista</option><option value="songTerm">Música</option><option value="albumTerm">Álbum</option></select><input id="q" type="search" placeholder="Música, artista ou banda" aria-label="Buscar" required></div>
 <button class="main">Buscar</button></form>
-<div class="bar"><button id="openF">Filtros</button><select id="ordem" aria-label="Ordenar"><option value="">Ordem da busca</option><option value="t">Por música</option><option value="a">Por artista</option><option value="y">Mais antigas primeiro</option><option value="r">Mais novas primeiro</option><option value="d">Mais curtas primeiro</option></select></div>
+<div class="bar"><button id="openF">Filtros</button><select id="ordem" aria-label="Ordenar"><option value="">Mais populares</option><option value="t">Por música</option><option value="a">Por artista</option><option value="y">Mais antigas primeiro</option><option value="r">Mais novas primeiro</option><option value="d">Mais curtas primeiro</option></select></div>
 <div id="active" class="chips"></div>
 <dialog id="filtros"><div class="bar"><button id="closeF">Fechar</button><button id="clear">Limpar tudo</button></div>
 <h3>Gênero</h3><select hidden id="genero" aria-label="Gênero"></select><div class="chips" data-s="genero"></div><h3>Década</h3><select hidden id="decada" aria-label="Década"></select><div class="chips" data-s="decada"></div><h3>País do artista</h3><select hidden id="pais" aria-label="País do artista"></select><div class="chips" data-s="pais"></div><h3>Solo ou banda</h3><select hidden id="tipo" aria-label="Solo ou banda"></select><div class="chips" data-s="tipo"></div><h3>Duração</h3><select hidden id="dur" aria-label="Duração"><option value="">Qualquer duração</option><option value="c">Curtas (até 3 min)</option><option value="m">Médias (3 a 5 min)</option><option value="l">Longas (mais de 5 min)</option></select><div class="chips" data-s="dur"></div><h3>Conteúdo explícito</h3><select hidden id="exp" aria-label="Conteúdo explícito"><option value="">Com e sem explícitas</option><option value="n">Esconder explícitas</option><option value="s">Só explícitas</option></select><div class="chips" data-s="exp"></div>
@@ -98,7 +98,7 @@ function abrir(m){
 const d=$('dlg'),x=el('button','Fechar'),i=el('img'),b=encodeURIComponent(m.trackName+' '+m.artistName);
 x.onclick=()=>d.close();i.src=capa(m,600);i.alt='';
 d.replaceChildren(x,i,el('h3',m.trackName),el('p',[m.artistName,m.collectionName,m.primaryGenreName,m.ano,info[m.artistName]?.p,info[m.artistName]?.k].filter(v=>v&&v!=='Não informado').join(', ')));
-if(m.previewUrl){const a=el('audio');a.controls=true;a.src=m.previewUrl;d.append(a)}
+if(m.previewUrl){const a=el('audio');a.controls=true;a.src=m.previewUrl;d.append(a);if(m.dz)dz('track/'+m.dz).then(t=>{if(t.preview)a.src=t.preview}).catch(()=>{})}
 const f=el('button',favs[m.trackId]?'★ Favorita':'☆ Favoritar');f.className='main';
 f.onclick=()=>{if(favs[m.trackId])delete favs[m.trackId];else favs[m.trackId]=m;f.textContent=favs[m.trackId]?'★ Favorita':'☆ Favoritar';gravar('favoritas',favs);opcoes();mostrar()};d.append(f);
 for(const [t,u] of [['Apple Music',m.trackViewUrl],['Spotify','https://open.spotify.com/search/'+b],['YouTube','https://www.youtube.com/results?search_query='+b],['Deezer','https://www.deezer.com/search/'+b]]){if(!u)continue;const a=el('a','Abrir no '+t);a.className='btn';a.href=u;a.target='_blank';a.rel='noopener';d.append(a)}
@@ -123,7 +123,7 @@ window[nome]=j=>{fim();ok(j)};sc.onerror=falha;
 sc.src=url+(url.includes('?')?'&':'?')+'callback='+nome;document.body.append(sc)})}
 let pedido=0,vistos=new Set(),proximos=null;
 async function carregar(buscar){
-const meu=++pedido;vistos=new Set();proximos=null;$('mais').textContent='Carregar mais';$('mais').disabled=false;
+const meu=++pedido;vistos=new Set();proximos=null;cat=null;$('mais').textContent='Carregar mais';$('mais').disabled=false;
 dados=[];fila.length=0;$('sofav').checked=false;Object.keys(F).forEach(i=>$(i).value='');opcoes();mostrar();$('status').textContent='Carregando…';
 try{const r=await buscar();if(meu!==pedido)return;
 dados=r.filter(m=>m.trackName).map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0}));opcoes();mostrar();completar();
@@ -131,6 +131,10 @@ if(!dados.length)$('status').textContent='Nada encontrado. Tente outra opção.'
 catch(e){if(meu===pedido)$('status').textContent='Não foi possível carregar. Verifique a internet e toque de novo.'}}
 $('mais').onclick=async()=>{
 const meu=pedido,b=$('mais');
+if(cat){b.disabled=true;b.textContent='Carregando…';
+try{const l=await playlists(cat);if(!l)return;dados=l;opcoes();mostrar();completar();anos();
+b.textContent=cat.pos<cat.listas.length?'Carregar mais':'Não há mais para carregar'}catch(e){b.textContent='Falhou. Toque para tentar de novo'}
+b.disabled=false;return}
 proximos=proximos||[...new Set(dados.map(m=>m.artistId))].filter(Boolean);
 const lote=proximos.filter(a=>!vistos.has(a)).slice(0,3);if(!lote.length)return;
 b.disabled=true;b.textContent='Carregando…';let falhou=false;
@@ -142,13 +146,41 @@ b.textContent=falhou?'Falhou. Toque para tentar de novo':proximos.some(a=>!visto
 const API='https://itunes.apple.com/';
 const procurar=(termo,attr)=>jsonp(API+'search?media=music&entity=song&country=BR&limit=200'+(attr?'&attribute='+attr:'')+'&term='+encodeURIComponent(termo)).then(j=>j.results);
 const CAT=[['Em alta',''],['Sertanejo',1228],['Pagode',1226],['Samba',1227],['MPB',1225],['Forró',1223],['Baile funk',1229],['Bossa nova',1221],['Axé',1220],['Pop',14],['Rock',21],['Rap e hip-hop',18],['Eletrônica',7],['R&B e soul',15],['Reggae',24],['Latina',12],['Country',6],['Jazz',11],['Blues',2],['Clássica',5],['Metal',1153],['K-pop',51]];
+const TERMO={Sertanejo:'sertanejo',Pop:'pop hits',Rock:'rock classics',Metal:'metal classics',Jazz:'jazz classics',Blues:'blues classics','Clássica':'classical essentials',Latina:'latin hits','Rap e hip-hop':'rap hip hop hits','K-pop':'k-pop hits'};
+const DZ='https://api.deezer.com/',datas=ler('datas');
+const dz=c=>jsonp(DZ+c+(c.includes('?')?'&':'?')+'output=jsonp').then(j=>{if(j.error)throw 0;return j});
+let cat=null;
+async function playlists(c){
+const meu=pedido,lote=c.listas.slice(c.pos,c.pos+4);
+const res=await Promise.all(lote.map(l=>dz('playlist/'+l.id+'/tracks?limit=100').catch(()=>null)));
+if(meu!==pedido)return null;
+if(lote.length&&res.every(x=>!x))throw 0;
+c.pos+=lote.length;
+for(const x of res){if(!x)continue;const nesta=new Set();
+for(const t of x.data){const k=limpo(t.artist.name+'|'+t.title_short);if(nesta.has(k))continue;nesta.add(k);
+const v=c.mapa.get(k);if(v){v.n++;continue}
+const d=datas[t.id];
+c.mapa.set(k,{n:1,rank:t.rank,m:{trackId:'d'+t.id,dz:t.id,trackName:t.title,artistName:t.artist.name,collectionName:t.album.title,primaryGenreName:c.nome,previewUrl:t.preview,artworkUrl100:t.album.cover_big,trackTimeMillis:t.duration*1000,trackExplicitness:t.explicit_lyrics?'explicit':'',ano:d?+d.slice(0,4):0}})}}
+return [...c.mapa.values()].sort((a,b)=>b.n-a.n||b.rank-a.rank).map(v=>v.m)}
+async function anos(){
+const meu=pedido,falta=dados.filter(m=>m.dz&&!m.ano);
+for(let i=0;i<falta.length;i+=5){if(meu!==pedido)return;
+await Promise.all(falta.slice(i,i+5).map(m=>dz('track/'+m.dz).then(t=>{if(t.release_date){datas[m.dz]=t.release_date;m.ano=+t.release_date.slice(0,4)}}).catch(()=>{})));
+if(i%25===20||i+5>=falta.length){gravar('datas',datas);if(meu===pedido){opcoes();mostrar()}}
+await new Promise(f=>setTimeout(f,700))}}
+async function melhores(nome){
+const c={nome,pos:0,mapa:new Map()};
+const j=await dz('search/playlist?limit=40&q='+encodeURIComponent(TERMO[nome]||nome));
+const oficial=l=>/deezer/i.test(l.user?.name||'')?1:0;
+c.listas=j.data.filter(l=>l.nb_tracks>=20).sort((a,b)=>oficial(b)-oficial(a));
+const lista=await playlists(c);if(!lista?.length)throw 0;cat=c;return lista}
 function categoria(nome,id){
 for(const b of $('cats').children)b.className=b.textContent===nome?'in':'';
+if(id){carregar(()=>melhores(nome)).then(anos);return}
 carregar(async()=>{
-try{const f=(await jsonp(API+'br/rss/topsongs/limit=100'+(id?'/genre='+id:'')+'/json')).feed;
+const f=(await jsonp(API+'br/rss/topsongs/limit=100/json')).feed;
 const ids=[].concat(f.entry||[]).map(e=>e.id.attributes['im:id']);
-if(ids.length)return (await jsonp(API+'lookup?country=BR&id='+ids.join(','))).results}catch(e){if(!id)throw e}
-return procurar(id?nome:'sucessos')})}
+return (await jsonp(API+'lookup?country=BR&id='+ids.join(','))).results})}
 $('cats').append(...CAT.map(([nome,id])=>{const b=el('button',nome);b.onclick=()=>categoria(nome,id);return b}));
 $('form').onsubmit=e=>{
 e.preventDefault();const termo=$('q').value.trim();if(!termo)return;
