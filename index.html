@@ -34,12 +34,21 @@ audio{width:100%}
 p{color:var(--mut)}
 @keyframes luz{to{background-position:-300% 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.barra{position:relative;height:36px;margin-bottom:8px}
+.barra::before,.barra i{content:"";position:absolute;top:15px;height:6px;border-radius:3px}
+.barra::before{left:0;right:0;background:var(--line)}
+.barra i{left:0;right:0;background:var(--ac)}
+.barra input:not([type=checkbox]){position:absolute;inset:0;height:36px;min-height:0;margin:0;padding:0;border:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+.barra input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--tx);border:3px solid var(--ac);pointer-events:auto}
+.barra input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--tx);border:3px solid var(--ac);pointer-events:auto}
 </style>
 </head>
 <body>
 <h1>Som filtro</h1>
 <p>Músicas, filtradas do seu jeito.</p>
 <h3>Categorias</h3><div id="cats" class="chips"></div>
+<h3>Ano: <span id="faixa">todos</span></h3>
+<div class="barra"><i id="trecho"></i><input id="min" type="range" min="1950" max="2026" value="1950" aria-label="Ano mínimo"><input id="max" type="range" min="1950" max="2026" value="2026" aria-label="Ano máximo"></div>
 <h3>Ou procure um nome</h3>
 <form id="form"><div class="find"><select id="por" aria-label="Buscar por"><option value="">Tudo</option><option value="artistTerm">Artista</option><option value="songTerm">Música</option><option value="albumTerm">Álbum</option></select><input id="q" type="search" placeholder="Música, artista ou banda" aria-label="Buscar" required></div>
 <button class="main">Buscar</button></form>
@@ -47,7 +56,7 @@ p{color:var(--mut)}
 <div id="active" class="chips"></div>
 <dialog id="filtros"><div class="bar"><button id="closeF">Fechar</button><button id="clear">Limpar tudo</button></div>
 <h3>Gênero</h3><select hidden id="genero" aria-label="Gênero"></select><div class="chips" data-s="genero"></div><h3>Década</h3><select hidden id="decada" aria-label="Década"></select><div class="chips" data-s="decada"></div><h3>País do artista</h3><select hidden id="pais" aria-label="País do artista"></select><div class="chips" data-s="pais"></div><h3>Solo ou banda</h3><select hidden id="tipo" aria-label="Solo ou banda"></select><div class="chips" data-s="tipo"></div><h3>Duração</h3><select hidden id="dur" aria-label="Duração"><option value="">Qualquer duração</option><option value="c">Curtas (até 3 min)</option><option value="m">Médias (3 a 5 min)</option><option value="l">Longas (mais de 5 min)</option></select><div class="chips" data-s="dur"></div><h3>Conteúdo explícito</h3><select hidden id="exp" aria-label="Conteúdo explícito"><option value="">Com e sem explícitas</option><option value="n">Esconder explícitas</option><option value="s">Só explícitas</option></select><div class="chips" data-s="exp"></div>
-<h3>Lançamento</h3><div class="bar"><input id="de" type="number" placeholder="Do ano" aria-label="Do ano"><input id="ate" type="number" placeholder="Até o ano" aria-label="Até o ano"></div>
+<input id="de" type="hidden"><input id="ate" type="hidden">
 <h3>Artista, ano e álbum</h3><select id="artista" aria-label="Artista ou banda"></select><select id="ano" aria-label="Ano"></select><select id="album" aria-label="Álbum"></select>
 <h3>Minha lista</h3><label><input id="previa" type="checkbox"> Só com prévia</label><br><label><input id="sofav" type="checkbox"> Só favoritas</label>
 <button class="main" id="done">Ver resultados</button></dialog>
@@ -114,7 +123,7 @@ const ativos=IDS.filter(id=>$(id).value).map(id=>{const c=el('button',$(id).sele
 $('active').replaceChildren(...ativos);$('openF').textContent='Filtros'+(ativos.length?' ('+ativos.length+')':'')}
 $('openF').onclick=()=>$('filtros').showModal();
 $('closeF').onclick=$('done').onclick=()=>$('filtros').close();
-$('clear').onclick=()=>{[...IDS,'de','ate'].forEach(i=>$(i).value='');$('previa').checked=false;if($('sofav').checked){$('sofav').checked=false;opcoes()}mostrar()};
+$('clear').onclick=()=>{[...IDS,'de','ate'].forEach(i=>$(i).value='');$('previa').checked=false;$('min').value=1950;$('max').value=2026;ano();if($('sofav').checked){$('sofav').checked=false;opcoes()}mostrar()};
 function jsonp(url){return new Promise((ok,erro)=>{
 const nome='resposta'+(++n),sc=document.createElement('script');
 const fim=()=>{clearTimeout(t);sc.remove();window[nome]=()=>{}};
@@ -129,6 +138,16 @@ try{const r=await buscar();if(meu!==pedido)return;
 dados=r.filter(m=>m.trackName).map(m=>({...m,ano:m.releaseDate?+m.releaseDate.slice(0,4):0}));opcoes();mostrar();completar();
 if(!dados.length)$('status').textContent='Nada encontrado. Tente outra opção.'}
 catch(e){if(meu===pedido)$('status').textContent='Não foi possível carregar. Verifique a internet e toque de novo.'}}
+let atual=['Em alta',''];
+function ano(mexido){
+const a=$('min'),b=$('max');
+if(+a.value>+b.value){if(mexido===a)b.value=a.value;else a.value=b.value}
+const x=+a.value,y=+b.value,todos=x===1950&&y===2026;
+$('de').value=x>1950?x:'';$('ate').value=y<2026?y:'';
+$('faixa').textContent=todos?'todos':x>1950?x+' a '+y:'até '+y;
+$('trecho').style.left=(x-1950)/76*100+'%';$('trecho').style.right=(2026-y)/76*100+'%';
+if(mexido)mostrar()}
+$('min').oninput=$('max').oninput=e=>ano(e.target);
 $('mais').onclick=async()=>{
 const meu=pedido,b=$('mais');
 if(cat){b.disabled=true;b.textContent='Carregando…';
@@ -149,7 +168,7 @@ const CAT=[['Em alta',''],['Sertanejo',1228],['Pagode',1226],['Samba',1227],['MP
 const TERMO={Sertanejo:'sertanejo',Pop:'pop hits',Rock:'rock classics',Metal:'metal classics',Jazz:'jazz classics',Blues:'blues classics','Clássica':'classical essentials',Latina:'latin hits','Rap e hip-hop':'rap hip hop hits','K-pop':'k-pop hits'};
 const DZ='https://api.deezer.com/',datas=ler('datas');
 const dz=c=>jsonp(DZ+c+(c.includes('?')?'&':'?')+'output=jsonp').then(j=>{if(j.error)throw 0;return j});
-let cat=null;
+let cat=null,porNome=false;
 async function playlists(c){
 const meu=pedido,lote=c.listas.slice(c.pos,c.pos+4);
 const res=await Promise.all(lote.map(l=>dz('playlist/'+l.id+'/tracks?limit=100').catch(()=>null)));
@@ -170,11 +189,12 @@ if(i%25===20||i+5>=falta.length){gravar('datas',datas);if(meu===pedido){opcoes()
 await new Promise(f=>setTimeout(f,700))}}
 async function melhores(nome){
 const c={nome,pos:0,mapa:new Map()};
-const j=await dz('search/playlist?limit=40&q='+encodeURIComponent(TERMO[nome]||nome));
+const j=await dz('search/playlist?limit=40&q='+encodeURIComponent((TERMO[nome]||nome)));
 const oficial=l=>/deezer/i.test(l.user?.name||'')?1:0;
 c.listas=j.data.filter(l=>l.nb_tracks>=20).sort((a,b)=>oficial(b)-oficial(a));
 const lista=await playlists(c);if(!lista?.length)throw 0;cat=c;return lista}
 function categoria(nome,id){
+porNome=false;atual=[nome,id];
 for(const b of $('cats').children)b.className=b.textContent===nome?'in':'';
 if(id){carregar(()=>melhores(nome)).then(anos);return}
 carregar(async()=>{
@@ -185,7 +205,7 @@ $('cats').append(...CAT.map(([nome,id])=>{const b=el('button',nome);b.onclick=()
 $('form').onsubmit=e=>{
 e.preventDefault();const termo=$('q').value.trim();if(!termo)return;
 for(const b of $('cats').children)b.className='';
-carregar(()=>procurar(termo,$('por').value))};
+porNome=true;carregar(()=>procurar(termo,$('por').value))};
 document.querySelectorAll('select:not(#por),#previa,#de,#ate').forEach(x=>x.oninput=mostrar);
 $('sofav').onchange=()=>{pedido++;Object.keys(F).forEach(i=>$(i).value='');$('status').textContent='';opcoes();mostrar();completar()};
 categoria('Em alta','');
